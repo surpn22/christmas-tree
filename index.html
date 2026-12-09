@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#02030a">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>Pixel Christmas Tree</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎄</text></svg>">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="app">
+    <main id="viewport">
+      <canvas id="stage" aria-label="ต้นคริสต์มาสพิกเซล ลากเพื่อหมุน ใช้สองนิ้วเพื่อซูม"></canvas>
+      <button id="start" hidden>🎄 แตะเพื่อเริ่ม</button>
+      <div id="status" role="status"></div>
+    </main>
+
+    <div id="side">
+      <nav id="toolbar" aria-label="ปุ่มควบคุม">
+        <button id="replay"><span class="ico">↻</span><span class="label">สร้างใหม่</span></button>
+        <button id="spin"><span class="ico">⏸</span><span class="label">หยุดหมุน</span></button>
+        <button id="music" aria-pressed="true"><span class="ico">🔊</span><span class="label">ปิดเพลง</span></button>
+        <button class="opener" data-panel="settings" aria-expanded="false"><span class="ico">⚙️</span><span class="label">ตกแต่ง</span></button>
+        <button class="opener" data-panel="save" aria-expanded="false"><span class="ico">💾</span><span class="label">บันทึก</span></button>
+      </nav>
+
+      <section id="settings" class="panel" aria-labelledby="settings-title">
+        <header><h2 id="settings-title">ตกแต่ง</h2><button class="close" aria-label="ปิดเมนู">✕</button></header>
+        <label>ข้อความอวยพร
+          <input id="message" value="Merry Christmas" maxlength="40" placeholder="ข้อความอวยพร" enterkeyhint="done">
+        </label>
+        <label>แบบตัวอักษร
+          <select id="title">
+            <option value="gold">ทองหิมะเกาะ</option>
+            <option value="candy">ลูกกวาด</option>
+            <option value="neon">นีออน</option>
+            <option value="classic">เรียบ</option>
+          </select>
+        </label>
+        <label>สไตล์ภาพ
+          <select id="style">
+            <option value="pixel">พิกเซล</option>
+            <option value="led">จุดไฟ LED</option>
+            <option value="ascii">ASCII</option>
+          </select>
+        </label>
+        <label>สัดส่วนภาพ
+          <select id="format">
+            <option value="9:16">9:16 (Reels / Story)</option>
+            <option value="1:1">1:1 (จัตุรัส)</option>
+            <option value="16:9">16:9 (แนวนอน)</option>
+          </select>
+        </label>
+      </section>
+
+      <section id="save" class="panel" aria-labelledby="save-title">
+        <header><h2 id="save-title">บันทึก</h2><button class="close" aria-label="ปิดเมนู">✕</button></header>
+        <label>ช่วงที่ส่งออก
+          <select id="clip">
+            <option value="full">สร้างต้น + หมุน (16 วิ)</option>
+            <option value="loop">หมุนวนต่อเนื่อง (8 วิ)</option>
+          </select>
+        </label>
+        <label>เสียงในวิดีโอ
+          <select id="sound">
+            <option value="on">มีเพลง</option>
+            <option value="off">ไม่มีเพลง</option>
+          </select>
+        </label>
+        <div class="actions">
+          <button id="video" class="primary">บันทึกวิดีโอ</button>
+          <button id="gif" class="primary">บันทึก GIF</button>
+        </div>
+        <div id="result" hidden>
+          <p id="done"></p>
+          <button id="share" class="primary" hidden>📤 แชร์ / บันทึกลงเครื่อง</button>
+          <a id="link"></a>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <script src="tree.js"></script>
+  <script src="santa.js"></script>
+  <script src="title.js"></script>
+  <script src="music.js"></script>
+  <script src="gif.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
