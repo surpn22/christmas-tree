@@ -268,7 +268,8 @@
     };
   })();
 
-  const ASCII = '.:-=+*o#%@';
+  const ASCII = '+=*oxO%#&@';
+  const BLOCK = { led: 2, ascii: 3 };   // จำนวนช่องต่อ 1 เม็ดไฟ / 1 ตัวอักษร
 
   class Renderer {
     constructor(canvas) {
@@ -305,22 +306,55 @@
 
     makeMasks() {
       const c = this.cell;
-      const shape = (draw) => { const m = makeCanvas(c, c); draw(m.getContext('2d')); return m; };
+      const shape = (size, draw) => { const m = makeCanvas(size, size); draw(m.getContext('2d')); return m; };
       const gap = c >= 4 ? 1 : 0;
+      const led = c * BLOCK.led, chr = c * BLOCK.ascii;
       this.stamp = {
-        pixel: shape((g) => { g.fillStyle = '#fff'; g.fillRect(0, 0, c - gap, c - gap); }),
-        led: shape((g) => { g.fillStyle = '#fff'; g.beginPath(); g.arc(c / 2, c / 2, c * 0.47, 0, TAU); g.fill(); }),
+        pixel: shape(c, (g) => { g.fillStyle = '#fff'; g.fillRect(0, 0, c - gap, c - gap); }),
+        led: shape(led, (g) => { g.fillStyle = '#fff'; g.beginPath(); g.arc(led / 2, led / 2, led * 0.41, 0, TAU); g.fill(); }),
       };
       this.patterns = {
         pixel: this.lctx.createPattern(this.stamp.pixel, 'repeat'),
         led: this.lctx.createPattern(this.stamp.led, 'repeat'),
       };
-      this.glyphs = Array.from(ASCII, (ch) => shape((g) => {
+      this.glyphs = Array.from(ASCII, (ch) => shape(chr, (g) => {
         g.fillStyle = '#fff';
-        g.font = `bold ${Math.round(c * 1.5)}px Menlo, Consolas, monospace`;
+        g.font = `bold ${Math.round(chr * 1.18)}px Menlo, Consolas, monospace`;
         g.textAlign = 'center'; g.textBaseline = 'middle';
-        g.fillText(ch, c / 2, c / 2);
+        g.fillText(ch, chr / 2, chr / 2);
       }));
+    }
+
+    // ย่อ n×n ช่องให้เหลือจุดเดียว โดยใช้สีของจุดที่อยู่ใกล้ผู้ชมที่สุด
+    blocks(n) {
+      const { W, H } = this;
+      const bw = Math.ceil(W / n), bh = Math.ceil(H / n);
+      if (!this.small || this.small.width !== bw || this.small.height !== bh) this.small = makeCanvas(bw, bh);
+      const g = this.small.getContext('2d');
+      const out = g.createImageData(bw, bh);
+      const src = this.img.data, glow = this.glImg.data;
+      const boost = n === BLOCK.ascii ? 1.45 : 1.15;   // ตัวอักษร/วงกลมมีเนื้อที่น้อยกว่า จึงเพิ่มความสว่าง
+      for (let by = 0, o = 0; by < bh; by++) {
+        for (let bx = 0; bx < bw; bx++, o += 4) {
+          let best = -1, near = 1e9, count = 0, shine = false;
+          for (let y = by * n; y < Math.min(H, by * n + n); y++) {
+            for (let x = bx * n; x < Math.min(W, bx * n + n); x++) {
+              const i = y * W + x;
+              if (!src[i * 4 + 3]) continue;
+              count++;
+              if (glow[i * 4 + 3]) shine = true;
+              if (this.depth[i] < near) { near = this.depth[i]; best = i * 4; }
+            }
+          }
+          if (best < 0 || (count < 2 && !shine)) continue;
+          out.data[o] = src[best] * boost;
+          out.data[o + 1] = src[best + 1] * boost;
+          out.data[o + 2] = src[best + 2] * boost;
+          out.data[o + 3] = 255;
+        }
+      }
+      g.putImageData(out, 0, 0);
+      return out;
     }
 
     plot(x, y, d, r, g, b, glow) {
@@ -452,20 +486,24 @@
       const l = this.lctx;
       l.globalCompositeOperation = 'source-over';
       l.clearRect(0, 0, W * cell, H * cell);
-      const data = this.img.data;
       l.imageSmoothingEnabled = false;
+      const n = BLOCK[this.style] || 1;
+      const size = n * cell;
+      const data = n > 1 ? this.blocks(n) : null;
+      const colors = n > 1 ? this.small : this.grid;
+      const cw = colors.width * size, ch = colors.height * size;
       if (this.style === 'ascii') {
-        for (let y = 0, o = 0; y < H; y++) {
-          for (let x = 0; x < W; x++, o += 4) {
-            if (!data[o + 3]) continue;
-            const lum = Math.max(data[o], data[o + 1], data[o + 2]) / 256;
-            l.drawImage(this.glyphs[Math.floor(lum * ASCII.length)], x * cell, y * cell);
+        for (let y = 0, o = 0; y < data.height; y++) {
+          for (let x = 0; x < data.width; x++, o += 4) {
+            if (!data.data[o + 3]) continue;
+            const lum = Math.max(data.data[o], data.data[o + 1], data.data[o + 2]) / 256;
+            l.drawImage(this.glyphs[Math.floor(lum * ASCII.length)], x * size, y * size);
           }
         }
         l.globalCompositeOperation = 'source-in';
-        l.drawImage(this.grid, 0, 0, W * cell, H * cell);
+        l.drawImage(colors, 0, 0, cw, ch);
       } else {
-        l.drawImage(this.grid, 0, 0, W * cell, H * cell);
+        l.drawImage(colors, 0, 0, cw, ch);
         l.globalCompositeOperation = 'destination-in';
         l.fillStyle = this.patterns[this.style];
         l.fillRect(0, 0, W * cell, H * cell);
@@ -480,9 +518,10 @@
       b.drawImage(this.glowA, 0, 0, this.glowB.width, this.glowB.height);
       ctx.globalCompositeOperation = 'lighter';
       ctx.imageSmoothingEnabled = true;
-      ctx.globalAlpha = 0.5;
+      const soft = n > 1 ? 0.6 : 1;
+      ctx.globalAlpha = 0.5 * soft;
       ctx.drawImage(this.glowA, 0, 0, W * cell, H * cell);
-      ctx.globalAlpha = 0.85;
+      ctx.globalAlpha = 0.85 * soft;
       ctx.drawImage(this.glowB, 0, 0, W * cell, H * cell);
       ctx.globalAlpha = 1;
 

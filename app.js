@@ -21,6 +21,7 @@
 
   const touch = matchMedia('(pointer: coarse)').matches;
   const phone = touch && Math.min(screen.width, screen.height) < 600;
+  if (phone) $('gifsize').value = 'md';   // มือถือ: ประหยัดหน่วยความจำและเน็ต
   // iOS: ให้เพลงดังแม้เปิดโหมดเงียบ (Safari รุ่นที่รองรับ)
   if (navigator.audioSession) navigator.audioSession.type = 'playback';
 
@@ -173,17 +174,53 @@
   }
   const angleAt = (time) => time * SPIN + offset;
 
+  // ทำให้แต่ละช่องพิกเซลเป็นสีเดียวกัน (ตามรูปทรงของสไตล์) ภาพยังคมเหมือนเดิมแต่บีบอัดได้ดีขึ้นมาก
+  function flattenCells(data, w, h, stamp) {
+    const n = stamp.width;
+    const mask = stamp.getContext('2d').getImageData(0, 0, n, n).data;
+    const px = new Uint32Array(data.buffer);
+    const mid = n >> 1;
+    for (let y = 0; y < h; y += n) {
+      for (let x = 0; x < w; x += n) {
+        const inside = px[(y + mid) * w + x + mid], outside = px[(y + n - 1) * w + x + n - 1];
+        for (let j = 0; j < n; j++)
+          for (let i = 0; i < n; i++) px[(y + j) * w + x + i] = mask[(j * n + i) * 4 + 3] > 127 ? inside : outside;
+      }
+    }
+  }
+
+  // พิกเซลที่เปลี่ยนสีน้อยจนมองไม่ออก ให้คงสีเดิม เฟรมถัดไปจะได้ไม่ต้องบันทึกซ้ำ
+  function steady(data, shown, limit) {
+    for (let o = 0; o < data.length; o += 4) {
+      if (Math.abs(data[o] - shown[o]) <= limit && Math.abs(data[o + 1] - shown[o + 1]) <= limit && Math.abs(data[o + 2] - shown[o + 2]) <= limit) {
+        data[o] = shown[o]; data[o + 1] = shown[o + 1]; data[o + 2] = shown[o + 2];
+      } else {
+        shown[o] = data[o]; shown[o + 1] = data[o + 1]; shown[o + 2] = data[o + 2];
+      }
+    }
+  }
+
   async function exportGif() {
-    const fps = 12.5, delay = 8;            // GIF หน่วงเป็น 1/100 วินาที
+    const quality = $('gifsize').value;
+    // delay หน่วยเป็น 1/100 วินาที
+    const delay = quality === 'hd' ? 10 : 8, fps = 100 / delay;
     const { start, length } = range();
     const frames = Math.round(length * fps);
     const format = $('format').value;
     const off = document.createElement('canvas');
     const r = new Renderer(off);
-    r.setSize(format, FORMATS[format].gif);
+    const size = FORMATS[format];
+    r.setSize(format, { hd: size.video, md: Math.max(4, size.video - 2), sm: size.gif }[quality]);
     Object.assign(r, { style: view.style, message: view.message, titleStyle: view.titleStyle, zoom: view.zoom, pitch: view.pitch });
     const g = off.getContext('2d');
-    const grab = (time) => { r.render(time, angleAt(time)); return g.getImageData(0, 0, off.width, off.height).data; };
+    // สไตล์ ASCII และตัวอักษรแบบเรียบมีเส้นละเอียดกว่าช่องพิกเซล จึงไม่ปรับ
+    const flat = r.style === 'pixel' && r.titleStyle !== 'classic';
+    const grab = (time) => {
+      r.render(time, angleAt(time));
+      const data = g.getImageData(0, 0, off.width, off.height).data;
+      if (flat) flattenCells(data, off.width, off.height, r.stamp[r.style]);
+      return data;
+    };
 
     closePanels();
     $('result').hidden = true;
@@ -191,9 +228,12 @@
     try {
       await new Promise((f) => setTimeout(f, 30));
       const samples = [0.15, 0.4, 0.6, 0.8, 0.97].map((k) => grab(start + length * k));
-      const enc = new window.GifEncoder(off.width, off.height, window.buildPalette(samples, 255));
+      const enc = new window.GifEncoder(off.width, off.height, window.buildPalette(samples, quality === 'hd' ? 127 : 255));
+      let shown = null;
       for (let i = 0; i < frames; i++) {
-        enc.addFrame(grab(start + i / fps), delay);
+        const frame = grab(start + i / fps);
+        if (shown) steady(frame, shown, 10); else shown = frame.slice();
+        enc.addFrame(frame, delay);
         $('status').textContent = `กำลังสร้าง GIF ${Math.round(((i + 1) / frames) * 100)}%`;
         await new Promise((f) => setTimeout(f, 0));
       }
